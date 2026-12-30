@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, X, type LucideIcon } from "lucide-react";
-import { api, join, kindOf, type Entry, type Kind } from "./api";
+import { api, join, kindOf, rootName, type Entry, type Kind } from "./api";
 
 /** A file is a small shipping container; its colour is its type. Folders stay folder-shaped. */
 export function Crate({ kind }: { kind: Kind }) {
@@ -68,7 +68,7 @@ interface TreeProps {
 }
 
 export function Tree(p: TreeProps) {
-  return <ul className="tree" role="tree"><Branch path="" name="All files" depth={0} {...p} /></ul>;
+  return <ul className="tree" role="tree"><Branch path="" name={rootName()} depth={0} {...p} /></ul>;
 }
 
 function Branch({ path, name, depth, ...p }: TreeProps & { path: string; name: string; depth: number }) {

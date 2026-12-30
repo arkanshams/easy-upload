@@ -30,7 +30,10 @@ func (a *app) shareCreate(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	p, err := cleanItem(in.Path)
+	p, err := a.cleanTarget(in.Path)
+	if p == "." {
+		err = errBadPath
+	}
 	var st fs.FileInfo
 	if err == nil {
 		st, err = a.root.Stat(p)

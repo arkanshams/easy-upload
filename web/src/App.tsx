@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive, ArrowDown, ArrowUp, ChevronRight, ClipboardPaste, Copy, CornerUpLeft, Download, EllipsisVertical, FilePlus, FolderInput, FolderPlus,
-  Link2, LogOut, Menu as MenuIcon, Moon, PackageOpen, Pencil, RefreshCw, Search, Sun, Trash2, Undo2, Upload as UploadIcon, X,
+  Link2, LogOut, Menu as MenuIcon, Moon, PackageOpen, Pencil, RefreshCw, Search, Star, Sun, Trash2, Undo2, Upload as UploadIcon, X,
 } from "lucide-react";
 import {
-  api, ApiError, baseOf, extOf, folderLabel, join, kindOf, parentOf, rawURL, setSignedOut, shareURL, size, when, zipURL,
+  api, ApiError, baseOf, extOf, folderLabel, fullPath, isSystem, join, kindOf, nameLabel, parentOf, rawURL, rootName, setSignedOut, setWhole, shareURL, size, when, zipURL,
   type Conflict, type Entry, type Me, type Share, type TrashItem,
 } from "./api";
 import { ConflictDialog, Confirm, copyText, FolderDialog, NameDialog, ShareDialog, UploadDialog } from "./dialogs";
@@ -20,7 +20,7 @@ type View = "files" | "shares" | "trash";
 type SortKey = "name" | "size" | "mtime";
 type Dialog =
   | { t: "upload" } | { t: "folder" } | { t: "file" } | { t: "rename"; e: Entry } | { t: "move" | "copy"; items: string[] }
-  | { t: "share"; path: string } | { t: "clash"; items: string[]; dest: string } | { t: "purge"; ids: string[] | "all" } | { t: "unsaved"; go: () => void };
+  | { t: "share"; path: string } | { t: "clash"; items: string[]; dest: string } | { t: "purge"; ids: string[] | "all" } | { t: "unsaved"; go: () => void } | { t: "system"; what: string; go: () => void };
 interface Toast { text: string; act?: { label: string; run: () => void } }
 
 const DRAG = "application/x-barandaz";
@@ -35,7 +35,12 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "bas
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [down, setDown] = useState("");
-  const load = useCallback(() => { setDown(""); api.me().then(setMe, (e) => { if (e.code === "signed_out") setMe(null); else setDown(e.message); }); }, []);
+  const enter = useCallback((m: Me) => {
+    setWhole(m.whole);
+    if (!location.hash) history.replaceState(null, "", "#/" + m.start.split("/").map(encodeURIComponent).join("/"));
+    setMe(m);
+  }, []);
+  const load = useCallback(() => { setDown(""); api.me().then(enter, (e) => { if (e.code === "signed_out") setMe(null); else setDown(e.message); }); }, [enter]);
   useEffect(() => { setSignedOut(() => setMe(null)); load(); }, [load]);
   if (down) return <div className="empty full"><p>{down}</p><button className="btn go" onClick={load}>Try again</button></div>;
   if (me === undefined) return null;
@@ -78,8 +83,8 @@ function Shell({ me, refreshMe, onOut }: { me: Me; refreshMe: () => void; onOut:
     if (open && oneColumn.matches) guard(() => { setOpen(""); go(); }); else go();
   }, [guard, open]);
   useEffect(() => { const f = () => { setPlace(readHash()); }; addEventListener("hashchange", f); return () => removeEventListener("hashchange", f); }, []);
-  useEffect(() => { setPicked(new Set()); setCursor(""); setEntries(null); }, [view, path]);
-  useEffect(() => { document.title = view === "files" ? `${folderLabel(baseOf(path))} | Barandaz` : view === "trash" ? "Trash | Barandaz" : "Shared links | Barandaz"; }, [view, path]);
+  useEffect(() => { setPicked(new Set()); setCursor(""); setEntries(null); setMenu(null); }, [view, path]);
+  useEffect(() => { document.title = view === "files" ? `${nameLabel(path)} | Barandaz` : view === "trash" ? "Trash | Barandaz" : "Shared links | Barandaz"; }, [view, path]);
   useEffect(() => {
     if (view !== "files") return;
     let live = true;
@@ -108,25 +113,30 @@ function Shell({ me, refreshMe, onOut }: { me: Me; refreshMe: () => void; onOut:
   const openEntry = useCallback((e: Entry) => { if (e.dir) goTo(e.path); else if (e.path !== open) guard(() => setOpen(e.path)); }, [goTo, guard, open]);
   const download = (es: Entry[]) => { const a = document.createElement("a"); a.href = es.length === 1 && !es[0].dir ? rawURL(es[0].path, true) : zipURL(es.map((e) => e.path)); a.download = ""; a.click(); };
   const followOpen = (from: string, to: string) => setOpen((o) => (o === from ? to : o.startsWith(from + "/") ? to + o.slice(from.length) : o));
+  const careful = (paths: string[], what: string, go: () => void) => { if (paths.some(isSystem)) setDialog({ t: "system", what, go }); else go(); };
+  const makeDefault = async (p: string) => { await api.setStart(p); refreshMe(); say(`Default folder is now ${folderLabel(p)}`); };
+  const goPath = (p: string) => { api.list(p).then(() => goTo(p), () => { goTo(parentOf(p)); guard(() => setOpen(p)); }); };
+  const askMove = (items: string[], dest: string) => careful(items, "move", () => { setDialog(null); doMove(items, dest).catch((e) => say(e.message)); });
   const remove = (es: Entry[]) => {
     const paths = es.map((e) => e.path);
     const go = () => void attempt(async () => {
       const { ids } = await api.remove(paths);
       if (paths.some((p) => open === p || open.startsWith(p + "/"))) setOpen("");
+      setDialog(null);
       say(`${es.length === 1 ? es[0].name : `${es.length} items`} moved to trash`, { label: "Undo", run: () => void attempt(() => api.restore(ids), "Restored") });
     });
-    if (paths.some((p) => open === p || open.startsWith(p + "/"))) guard(go); else go();
+    if (paths.some((p) => open === p || open.startsWith(p + "/"))) guard(() => careful(paths, "delete", go)); else careful(paths, "delete", go);
   };
   const doMove = async (items: string[], dest: string, conflict: Conflict = "") => {
     try { await api.move(items, dest, conflict); }
     catch (e) { if (e instanceof ApiError && e.code === "exists") { setDialog({ t: "clash", items, dest }); return; } throw e; }
     finally { refresh(); }
     if (items.includes(open)) { if (conflict === "keep") setOpen(""); else followOpen(open, join(dest, baseOf(open))); }
-    say(`Moved to ${folderLabel(baseOf(dest))}`);
+    say(`Moved to ${nameLabel(dest)}`);
   };
   const paste = (dest = path) => {
     if (!clip) return;
-    if (clip.cut) { setClip(null); doMove(clip.items, dest).catch((e) => say(e.message)); }
+    if (clip.cut) { setClip(null); askMove(clip.items, dest); }
     else void attempt(() => api.copy(clip.items, dest), "Pasted");
   };
   const upload = (files: Parameters<typeof enqueue>[0], dest: string) => { if (files.length) enqueue(files, dest); };
@@ -136,19 +146,21 @@ function Shell({ me, refreshMe, onOut }: { me: Me; refreshMe: () => void; onOut:
     const inner = e.dataTransfer.getData(DRAG);
     if (inner) {
       const items = (JSON.parse(inner) as string[]).filter((p) => parentOf(p) !== dest && p !== dest);
-      if (items.length) doMove(items, dest).catch((x) => say(x.message));
+      if (items.length) askMove(items, dest);
       return;
     }
     try { upload(await fromDrop(e.dataTransfer), dest); } catch { say("Those files could not be read from this device."); }
   };
 
+  const askRename = (e: Entry) => careful([e.path], "rename", () => setDialog({ t: "rename", e }));
   const menuFor = (es: Entry[]): MenuItem[] => {
     const one = es.length === 1 ? es[0] : null, paths = es.map((e) => e.path);
     return [
       ...(one ? [{ label: one.dir ? "Open" : "View", icon: one.dir ? FolderInput : Pencil, run: () => openEntry(one), hint: "Enter" }] : []),
       { label: one && !one.dir ? "Download" : "Download as zip", icon: Download, run: () => download(es) },
-      ...(one ? [{ label: "Share link", icon: Link2, run: () => setDialog({ t: "share", path: one.path }) }, { label: "Copy path", icon: Copy, run: async () => say((await copyText(one.path)) ? "Path copied" : "The browser did not allow copying.") }] : []),
-      ...(one ? [{ label: "Rename", icon: Pencil, run: () => setDialog({ t: "rename", e: one }), hint: "F2", gap: true }] : []),
+      ...(one ? [{ label: "Share link", icon: Link2, run: () => setDialog({ t: "share", path: one.path }) }, { label: "Copy path", icon: Copy, run: async () => say((await copyText(fullPath(one.path))) ? "Path copied" : "The browser did not allow copying.") }] : []),
+      ...(one?.dir && one.path !== me.start ? [{ label: "Make default folder", icon: Star, run: () => void attempt(() => makeDefault(one.path)) }] : []),
+      ...(one ? [{ label: "Rename", icon: Pencil, run: () => askRename(one), hint: "F2", gap: true }] : []),
       { label: "Move to", icon: FolderInput, run: () => setDialog({ t: "move", items: paths }), gap: !one },
       { label: "Copy to", icon: Copy, run: () => setDialog({ t: "copy", items: paths }) },
       { label: "Compress", icon: Archive, run: () => void attempt(async () => { const r = await api.compress(paths, path); say(`Created ${baseOf(r.path)}`); }) },
@@ -167,9 +179,10 @@ function Shell({ me, refreshMe, onOut }: { me: Me; refreshMe: () => void; onOut:
   const switchTheme = () => { toggleTheme(); redraw((n) => n + 1); };
   const commands: Command[] = [
     { label: "Upload files", icon: UploadIcon, run: () => setDialog({ t: "upload" }), hint: "U" },
-    { label: "New folder", icon: FolderPlus, run: () => { if (view !== "files") goTo(""); setDialog({ t: "folder" }); }, hint: "N" },
-    { label: "New file", icon: FilePlus, run: () => { if (view !== "files") goTo(""); setDialog({ t: "file" }); } },
-    { label: "Go to all files", icon: CornerUpLeft, run: () => goTo("") },
+    { label: "New folder", icon: FolderPlus, run: () => { if (view !== "files") goTo(me.start); setDialog({ t: "folder" }); }, hint: "N" },
+    { label: "New file", icon: FilePlus, run: () => { if (view !== "files") goTo(me.start); setDialog({ t: "file" }); } },
+    { label: `Go to ${rootName().toLowerCase()}`, icon: CornerUpLeft, run: () => goTo("") },
+    { label: "Go to default folder", icon: Star, run: () => goTo(me.start) },
     { label: "Shared links", icon: Link2, run: () => goTo("~shares") },
     { label: "Trash", icon: Trash2, run: () => goTo("~trash") },
     { label: isDark() ? "Use light theme" : "Use dark theme", icon: isDark() ? Sun : Moon, run: switchTheme },
@@ -209,7 +222,7 @@ function Shell({ me, refreshMe, onOut }: { me: Me; refreshMe: () => void; onOut:
     else if (e.key === "End") step(rows.length - 1);
     else if (e.key === "Enter" && at && !el.closest("button,a")) openEntry(at);
     else if (e.key === "Backspace" && path) goTo(parentOf(path));
-    else if (e.key === "F2" && chosen.length === 1) { e.preventDefault(); setDialog({ t: "rename", e: chosen[0] }); }
+    else if (e.key === "F2" && chosen.length === 1) { e.preventDefault(); askRename(chosen[0]); }
     else if (e.key === "Delete" && chosen.length) remove(chosen);
     else if (e.key === "Escape") setPicked(new Set());
     else if (e.key === "/") { e.preventDefault(); setPalette(true); }
@@ -236,7 +249,7 @@ function Shell({ me, refreshMe, onOut }: { me: Me; refreshMe: () => void; onOut:
     <div className={`shell ${open ? "has-preview" : ""} ${open && wide ? "wide-preview" : ""}`}>
       <header className="top">
         <IconButton icon={MenuIcon} label="Folders" onClick={() => setSide(!side)} className="only-narrow" />
-        <button className="brand" onClick={() => goTo("")}><img src="/icon.svg" alt="" width="26" height="26" /><span>Barandaz</span></button>
+        <button className="brand" onClick={() => goTo(me.start)}><img src="/icon.svg" alt="" width="26" height="26" /><span>Barandaz</span></button>
         <button className="find" onClick={() => setPalette(true)} aria-label="Search files and commands"><Search size={16} /><span>Search files and commands</span><kbd>Ctrl K</kbd></button>
         <button className="btn go" onClick={() => setDialog({ t: "upload" })} aria-label="Upload"><UploadIcon size={17} /><span>Upload</span></button>
       </header>
@@ -245,6 +258,7 @@ function Shell({ me, refreshMe, onOut }: { me: Me; refreshMe: () => void; onOut:
       <nav className={`side ${side ? "open" : ""}`} aria-label="Folders">
         <div className="side-tree"><Tree current={view === "files" ? path : "~"} onPick={goTo} stamp={stamp} onDropOn={onDrop} /></div>
         <div className="side-links">
+          <button className={view === "files" && path === me.start ? "on" : ""} onClick={() => goTo(me.start)} title={folderLabel(me.start)}><Star size={17} /><span>Default folder<small><bdi>{folderLabel(me.start)}</bdi></small></span></button>
           <button className={view === "shares" ? "on" : ""} onClick={() => goTo("~shares")}><Link2 size={17} />Shared links</button>
           <button className={view === "trash" ? "on" : ""} onClick={() => goTo("~trash")}><Trash2 size={17} />Trash</button>
         </div>
@@ -259,14 +273,14 @@ function Shell({ me, refreshMe, onOut }: { me: Me; refreshMe: () => void; onOut:
               {picked.size > 0 ? (
                 <div className="acts"><IconButton icon={X} label="Clear selection" onClick={() => setPicked(new Set())} /><strong>{picked.size} selected</strong><span className="grow" />
                   <IconButton icon={Download} label="Download" onClick={() => download(chosen)} />
-                  {chosen.length === 1 && <IconButton icon={Pencil} label="Rename" onClick={() => setDialog({ t: "rename", e: chosen[0] })} />}
+                  {chosen.length === 1 && <IconButton icon={Pencil} label="Rename" onClick={() => askRename(chosen[0])} />}
                   <IconButton icon={FolderInput} label="Move to" onClick={() => setDialog({ t: "move", items: chosen.map((c) => c.path) })} />
                   {chosen.length === 1 && <IconButton icon={Link2} label="Share link" onClick={() => setDialog({ t: "share", path: chosen[0].path })} />}
                   <IconButton icon={Trash2} label="Move to trash" onClick={() => remove(chosen)} />
                   <IconButton icon={EllipsisVertical} label="More actions" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); setMenu({ x: b.right, y: b.bottom + 4, items: menuFor(chosen) }); }} /></div>
               ) : (
                 <><nav className="crumbs" aria-label="Path">
-                  <button onClick={() => goTo("")} aria-current={!path ? "page" : undefined}>All files</button>
+                  <button onClick={() => goTo("")} aria-current={!path ? "page" : undefined}>{rootName()}</button>
                   {crumbs.map((c, i) => <span key={i}><ChevronRight size={14} /><button onClick={() => goTo(crumbs.slice(0, i + 1).join("/"))} aria-current={i === crumbs.length - 1 ? "page" : undefined}><bdi>{c}</bdi></button></span>)}
                 </nav><IconButton icon={RefreshCw} label="Refresh" onClick={() => { refresh(); refreshMe(); }} /><IconButton icon={FilePlus} label="New file" onClick={() => setDialog({ t: "file" })} /><IconButton icon={FolderPlus} label="New folder" onClick={() => setDialog({ t: "folder" })} /></>
               )}
@@ -289,8 +303,8 @@ function Shell({ me, refreshMe, onOut }: { me: Me; refreshMe: () => void; onOut:
                   <IconButton icon={EllipsisVertical} label={`Actions for ${r.name}`} onClick={(e) => { e.stopPropagation(); const b = e.currentTarget.getBoundingClientRect(); setPicked(new Set([r.path])); setCursor(r.path); setMenu({ x: b.right, y: b.bottom + 4, items: menuFor([r]) }); }} />
                 </div>
               ))}
-              {entries && !rows.length && <div className="empty">{problem ? <><p>{problem}</p><button className="btn" onClick={() => goTo("")}>Go to all files</button></> : <><Crate kind="folder" /><p>This folder is empty. Drop files here to send them to the server.</p><button className="btn go" onClick={() => setDialog({ t: "upload" })}>Upload</button></>}</div>}
-              {dropping && <div className="drop-note"><span>Drop to upload to <bdi>{folderLabel(baseOf(path))}</bdi></span></div>}
+              {entries && !rows.length && <div className="empty">{problem ? <><p>{problem}</p><button className="btn" onClick={() => goTo(me.start)}>Go to default folder</button></> : <><Crate kind="folder" /><p>This folder is empty. Drop files here to send them to the server.</p><button className="btn go" onClick={() => setDialog({ t: "upload" })}>Upload</button></>}</div>}
+              {dropping && <div className="drop-note"><span>Drop to upload to <bdi>{nameLabel(path)}</bdi></span></div>}
             </div>
           </>
         )}
@@ -300,16 +314,17 @@ function Shell({ me, refreshMe, onOut }: { me: Me; refreshMe: () => void; onOut:
       <Tray />
 
       {menu && <Menu {...menu} onClose={() => setMenu(null)} />}
-      {palette && <Palette commands={commands} onOpen={(e) => { if (!e.dir) { goTo(parentOf(e.path)); } openEntry(e); }} onClose={() => setPalette(false)} />}
-      {dialog?.t === "upload" && <UploadDialog start={view === "files" ? path : ""} onSubmit={upload} onClose={() => setDialog(null)} />}
+      {palette && <Palette commands={commands} near={view === "files" ? path : me.start} onPath={goPath} onOpen={(e) => { if (!e.dir) { goTo(parentOf(e.path)); } openEntry(e); }} onClose={() => setPalette(false)} />}
+      {dialog?.t === "upload" && <UploadDialog start={me.start} here={view === "files" ? path : me.start} onDefault={makeDefault} onSubmit={upload} onClose={() => setDialog(null)} />}
       {dialog?.t === "folder" && <NameDialog title="New folder" action="Create folder" onSubmit={async (n) => { await api.mkdir(join(path, n)); refresh(); }} onClose={() => setDialog(null)} />}
       {dialog?.t === "file" && <NameDialog title="New file" action="Create file" onSubmit={async (n) => { const p = join(path, n); await api.create(p); refresh(); guard(() => setOpen(p)); }} onClose={() => setDialog((d) => (d?.t === "file" ? null : d))} />}
       {dialog?.t === "rename" && <NameDialog title="Rename" action="Rename" initial={dialog.e.name} onSubmit={async (n) => { const from = dialog.e.path; if (open === from && dirty.current) throw new Error("Save or close this file before renaming it."); const r = await api.rename(from, n); followOpen(from, r.path); refresh(); }} onClose={() => setDialog(null)} />}
       {(dialog?.t === "move" || dialog?.t === "copy") && <FolderDialog title={dialog.t === "move" ? "Move to" : "Copy to"} action={dialog.t === "move" ? "Move" : "Copy"} start={path} exclude={dialog.items}
-        onSubmit={async (d) => { if (dialog.t === "move") await doMove(dialog.items, d); else { await api.copy(dialog.items, d); refresh(); say(`Copied to ${folderLabel(baseOf(d))}`); } }} onClose={() => setDialog((d) => (d?.t === "clash" ? d : null))} />}
+        onSubmit={async (d) => { if (dialog.t === "move") { if (dialog.items.some(isSystem)) askMove(dialog.items, d); else await doMove(dialog.items, d); } else { await api.copy(dialog.items, d); refresh(); say(`Copied to ${nameLabel(d)}`); } }} onClose={() => setDialog((d) => (d?.t === "clash" || d?.t === "system" ? d : null))} />}
       {dialog?.t === "clash" && <ConflictDialog onPick={(c) => doMove(dialog.items, dialog.dest, c)} onClose={() => setDialog(null)} />}
       {dialog?.t === "share" && <ShareDialog path={dialog.path} onClose={() => setDialog(null)} />}
       {dialog?.t === "purge" && <Confirm title={dialog.ids === "all" ? "Empty the trash?" : "Delete forever?"} action={dialog.ids === "all" ? "Empty trash" : "Delete forever"} onSubmit={async () => { if (dialog.ids === "all") await api.purgeAll(); else await api.purge(dialog.ids); refresh(); refreshMe(); }} onClose={() => setDialog(null)}>This cannot be undone.</Confirm>}
+      {dialog?.t === "system" && <Confirm title={`${dialog.what[0].toUpperCase()}${dialog.what.slice(1)} a system item?`} action={`Yes, ${dialog.what} it`} onSubmit={async () => { const { go } = dialog; setTimeout(go); }} onClose={() => setDialog(null)}>This is outside your sites and home folders. The server, or a program on it, may stop working without it.</Confirm>}
       {dialog?.t === "unsaved" && <Confirm title="Leave without saving?" action="Discard changes" onSubmit={async () => { dirty.current = false; dialog.go(); }} onClose={() => setDialog(null)}>Your changes to <bdi>{baseOf(open)}</bdi> are not saved.</Confirm>}
       {toast && <div className="toast" role="status"><bdi>{toast.text}</bdi>{toast.act && <button className="text-btn" onClick={() => { toast.act!.run(); setToast(null); }}>{toast.act.label}</button>}</div>}
     </div>
@@ -322,7 +337,7 @@ function Shares({ say }: { say: (s: string) => void }) {
   useEffect(load, [load]);
   return <>
     <div className="bar"><h1>Shared links</h1></div>
-    <div className="list">{list?.map((s) => <div key={s.token} className="row item"><Crate kind={kindOf(s.path, s.dir)} /><div className="two"><bdi>{baseOf(s.path)}</bdi><small>{s.expires ? `Stops ${when(s.expires)}` : "Works until removed"}</small></div>
+    <div className="list">{list?.map((s) => <div key={s.token} className="row item"><Crate kind={kindOf(s.path, s.dir)} /><div className="two"><bdi title={folderLabel(s.path)}>{baseOf(s.path)}</bdi><small>{s.expires ? `Stops ${when(s.expires)}` : "Works until removed"}</small></div>
       <button className="btn small" onClick={async () => say((await copyText(shareURL(s))) ? "Link copied" : "The browser did not allow copying.")}><Copy size={15} />Copy link</button>
       <button className="btn small" onClick={() => api.unshare(s.token).then(() => { say("Link removed"); load(); }, (e) => say(e.message))}>Remove link</button></div>)}
       {list?.length === 0 && <div className="empty"><p>No links yet. Open the menu of a file and choose Share link.</p></div>}</div>

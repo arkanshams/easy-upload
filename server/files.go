@@ -19,61 +19,6 @@ import (
 
 const maxText = 5 << 20
 
-var errBadPath = errors.New("bad path")
-
-// cleanPath checks a slash-separated path relative to the managed folder.
-// os.Root is the real barrier against escaping; this keeps names sane and hides sysDir.
-func cleanPath(p string) (string, error) {
-	p = strings.Trim(p, "/")
-	if p == "" || p == "." {
-		return ".", nil
-	}
-	if !fs.ValidPath(p) || strings.ContainsAny(p, "\\\x00") || !utf8.ValidString(p) {
-		return "", errBadPath
-	}
-	for i, part := range strings.Split(p, "/") {
-		if len(part) > 255 || (i == 0 && strings.EqualFold(strings.TrimRight(part, ". "), sysDir)) {
-			return "", errBadPath
-		}
-	}
-	return p, nil
-}
-
-// cleanItem is cleanPath for things that can be moved or deleted: not the root itself.
-func cleanItem(p string) (string, error) {
-	c, err := cleanPath(p)
-	if err == nil && c == "." {
-		err = errBadPath
-	}
-	return c, err
-}
-
-func cleanName(n string) (string, error) {
-	if strings.Contains(n, "/") {
-		return "", errBadPath
-	}
-	return cleanItem(n)
-}
-
-func cleanAll(ps []string) ([]string, error) {
-	if len(ps) == 0 {
-		return nil, errBadPath
-	}
-	out := make([]string, len(ps))
-	for i, p := range ps {
-		c, err := cleanItem(p)
-		if err != nil {
-			return nil, err
-		}
-		out[i] = c
-	}
-	return out, nil
-}
-
-func inside(child, parent string) bool {
-	return parent == "." || child == parent || strings.HasPrefix(child, parent+"/")
-}
-
 type entry struct {
 	Name  string `json:"name"`
 	Path  string `json:"path"`
@@ -87,8 +32,10 @@ func (a *app) entryFor(p string, info fs.FileInfo) entry {
 	e := entry{Name: path.Base(p), Path: p, Dir: info.IsDir(), Size: info.Size(), MTime: info.ModTime().UnixMilli()}
 	if info.Mode()&fs.ModeSymlink != 0 {
 		e.Link = true
-		if st, err := a.root.Stat(p); err == nil {
-			e.Dir, e.Size = st.IsDir(), st.Size()
+		if real, err := a.follow(p); err == nil {
+			if st, err := a.root.Stat(real); err == nil {
+				e.Dir, e.Size = st.IsDir(), st.Size()
+			}
 		}
 	}
 	if e.Dir {
@@ -107,41 +54,54 @@ func (a *app) readDir(p string) ([]fs.DirEntry, error) {
 }
 
 func (a *app) list(w http.ResponseWriter, r *http.Request) {
-	p, err := cleanPath(r.URL.Query().Get("path"))
+	p, err := checkPath(r.URL.Query().Get("path"))
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	des, err := a.readDir(p)
+	real, err := a.cleanTarget(p)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	des, err := a.readDir(real)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
 	out := make([]entry, 0, len(des))
 	for _, de := range des {
-		if p == "." && de.Name() == sysDir {
+		if de.Name() == sysDir || (a.whole && real == "." && kernelDirs[de.Name()]) {
 			continue
 		}
 		if info, err := de.Info(); err == nil {
-			out = append(out, a.entryFor(path.Join(p, de.Name()), info))
+			e := a.entryFor(path.Join(real, de.Name()), info)
+			e.Path = path.Join(p, de.Name()) // the way the person came, links included
+			out = append(out, e)
 		}
 	}
 	writeJSON(w, map[string]any{"entries": out})
 }
 
+// search looks in the current folder first, then everywhere else, and says when it ran out of time.
 func (a *app) search(w http.ResponseWriter, r *http.Request) {
 	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
-	out := []entry{}
-	if q != "" {
-		deadline := time.Now().Add(5 * time.Second)
-		_ = fs.WalkDir(a.root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-			if p == sysDir {
-				return fs.SkipDir
-			}
+	near, err := a.cleanTarget(r.URL.Query().Get("path"))
+	if err != nil {
+		near = "."
+	}
+	out, partial := []entry{}, false
+	deadline := time.Now().Add(5 * time.Second)
+	visit := func(from, skip string) {
+		_ = fs.WalkDir(a.root.FS(), from, func(p string, d fs.DirEntry, err error) error {
 			if r.Context().Err() != nil || len(out) >= 100 || time.Now().After(deadline) {
+				partial = true
 				return fs.SkipAll
 			}
-			if err != nil || p == "." {
+			if d != nil && d.IsDir() && (p == skip || p == a.sys || (a.whole && kernelDirs[p])) {
+				return fs.SkipDir
+			}
+			if err != nil || p == from {
 				return nil
 			}
 			if strings.Contains(strings.ToLower(d.Name()), q) {
@@ -152,7 +112,13 @@ func (a *app) search(w http.ResponseWriter, r *http.Request) {
 			return nil
 		})
 	}
-	writeJSON(w, map[string]any{"entries": out})
+	if q != "" {
+		visit(near, "")
+		if near != "." {
+			visit(".", near)
+		}
+	}
+	writeJSON(w, map[string]any{"entries": out, "partial": partial})
 }
 
 func disposition(kind, name string) string {
@@ -169,18 +135,11 @@ var inlineTypes = map[string]string{
 }
 
 func (a *app) sendFile(w http.ResponseWriter, r *http.Request, p string, download bool) error {
-	f, err := a.root.Open(p)
+	f, st, err := a.openRegular(p)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	if !st.Mode().IsRegular() {
-		return errBadPath
-	}
 	h := w.Header()
 	ext := strings.ToLower(path.Ext(p))
 	ctype, inline := inlineTypes[ext]
@@ -204,7 +163,7 @@ func (a *app) sendFile(w http.ResponseWriter, r *http.Request, p string, downloa
 }
 
 func (a *app) raw(w http.ResponseWriter, r *http.Request) {
-	p, err := cleanItem(r.URL.Query().Get("path"))
+	p, err := a.cleanTarget(r.URL.Query().Get("path"))
 	if err == nil {
 		err = a.sendFile(w, r, p, r.URL.Query().Get("download") != "")
 	}
@@ -216,22 +175,17 @@ func (a *app) raw(w http.ResponseWriter, r *http.Request) {
 func version(st fs.FileInfo) string { return fmt.Sprintf("%x-%x", st.ModTime().UnixNano(), st.Size()) }
 
 func (a *app) readText(w http.ResponseWriter, r *http.Request) {
-	p, err := cleanItem(r.URL.Query().Get("path"))
+	p, err := a.cleanTarget(r.URL.Query().Get("path"))
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	f, err := a.root.Open(p)
+	f, st, err := a.openRegular(p)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
 	defer f.Close()
-	st, err := f.Stat()
-	if err != nil || !st.Mode().IsRegular() {
-		serverError(w, errors.Join(err, errBadPath))
-		return
-	}
 	if st.Size() > maxText {
 		fail(w, 415, "too_big", "This file is over 5 MB. Download it to edit it.")
 		return
@@ -256,22 +210,27 @@ func (a *app) writeText(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	p, err := cleanItem(in.Path)
+	p, err := a.cleanItem(in.Path)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
 	a.place.Lock()
 	defer a.place.Unlock()
-	mode := fs.FileMode(0o644)
-	target := p
 	if in.Create {
 		if _, err := a.root.Lstat(p); err == nil {
 			serverError(w, fs.ErrExist)
 			return
 		}
+		err = a.replaceFile(p, []byte(in.Content), nil)
 	} else {
-		st, err := a.root.Stat(p)
+		var st fs.FileInfo
+		if p, err = a.follow(p); err == nil { // an edited link stays a link
+			st, err = a.root.Stat(p)
+		}
+		if err == nil && !st.Mode().IsRegular() {
+			err = errSpecial
+		}
 		if err != nil {
 			serverError(w, err)
 			return
@@ -280,21 +239,7 @@ func (a *app) writeText(w http.ResponseWriter, r *http.Request) {
 			fail(w, 409, "changed", "This file changed on the server after you opened it.")
 			return
 		}
-		mode = st.Mode().Perm()
-	}
-	li, lerr := a.root.Lstat(p)
-	if lerr == nil && li.Mode()&fs.ModeSymlink != 0 { // write through a link rather than replacing it
-		err = a.root.WriteFile(p, []byte(in.Content), mode)
-	} else {
-		tmp := uploadDir + "/edit-" + shortID()
-		if err = a.root.WriteFile(tmp, []byte(in.Content), 0o600); err == nil {
-			if err = a.root.Chmod(tmp, mode); err == nil {
-				err = a.root.Rename(tmp, target)
-			}
-		}
-		if err != nil {
-			_ = a.root.Remove(tmp)
-		}
+		err = a.replaceFile(p, []byte(in.Content), st)
 	}
 	if err != nil {
 		serverError(w, err)
@@ -306,6 +251,35 @@ func (a *app) writeText(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"version": version(st), "path": p})
+}
+
+// replaceFile swaps in the new content in one step, so nothing ever reads half a file. The owner
+// and permissions stay as they were; a new file (old is nil) gets the owner of its folder.
+func (a *app) replaceFile(p string, content []byte, old fs.FileInfo) error {
+	if old != nil && (hardLinks(old) > 1 || old.Mode()&(fs.ModeSetuid|fs.ModeSetgid|fs.ModeSticky) != 0) {
+		return a.root.WriteFile(p, content, 0o644) // a swap would break these apart
+	}
+	tmp := path.Join(path.Dir(p), ".tmp-"+shortID()) // same folder, so always the same disk
+	err := a.root.WriteFile(tmp, content, 0o600)
+	mode := fs.FileMode(0o644)
+	if err == nil {
+		if old != nil {
+			mode = old.Mode().Perm()
+			err = a.keepOwner(tmp, old)
+		} else {
+			err = a.adopt(tmp, path.Dir(p))
+		}
+	}
+	if err == nil {
+		err = a.root.Chmod(tmp, mode)
+	}
+	if err == nil {
+		err = a.root.Rename(tmp, p)
+	}
+	if err != nil {
+		_ = a.root.Remove(tmp)
+	}
+	return err
 }
 
 func shortID() string {
@@ -322,12 +296,14 @@ func (a *app) mkdir(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	p, err := cleanItem(in.Path)
+	p, err := a.cleanItem(in.Path)
 	if err == nil {
 		if in.Parents {
-			err = a.root.MkdirAll(p, 0o755)
+			err = a.makeDirs(p)
 		} else {
-			err = a.root.Mkdir(p, 0o755)
+			if err = a.root.Mkdir(p, 0o755); err == nil {
+				err = a.adopt(p, path.Dir(p))
+			}
 		}
 	}
 	if err != nil {
@@ -342,7 +318,7 @@ func (a *app) rename(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	p, err := cleanItem(in.Path)
+	p, err := a.cleanItem(in.Path)
 	if err != nil {
 		serverError(w, err)
 		return
@@ -352,11 +328,11 @@ func (a *app) rename(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	dst, err := cleanItem(path.Join(path.Dir(p), n))
-	if err != nil {
+	if err := a.movable(p); err != nil {
 		serverError(w, err)
 		return
 	}
+	dst := path.Join(path.Dir(p), n)
 	a.place.Lock()
 	defer a.place.Unlock()
 	src, err := a.root.Lstat(p)
@@ -410,7 +386,7 @@ func (a *app) resolve(dst, conflict string) (target string, skip bool, err error
 	case "keep":
 		return a.freeName(dst), false, nil
 	case "replace":
-		_, err = a.toTrash(dst)
+		_, err = a.toTrash(dst) // refuses protected folders
 		return dst, false, err
 	}
 	return dst, false, fs.ErrExist
@@ -427,8 +403,8 @@ func (a *app) readTransfer(w http.ResponseWriter, r *http.Request) (t transfer, 
 		return t, false
 	}
 	var err error
-	if t.Items, err = cleanAll(t.Items); err == nil {
-		t.Dest, err = cleanPath(t.Dest)
+	if t.Items, err = a.cleanAll(t.Items); err == nil {
+		t.Dest, err = a.cleanTarget(t.Dest)
 	}
 	if err != nil {
 		serverError(w, err)
@@ -472,12 +448,16 @@ func (a *app) move(w http.ResponseWriter, r *http.Request) {
 			serverError(w, err)
 			return
 		}
+		if err := a.movable(it); err != nil {
+			serverError(w, err)
+			return
+		}
 		dst, skip, err := a.resolve(dst, t.Conflict)
 		if skip {
 			continue
 		}
 		if err == nil {
-			err = a.root.Rename(it, dst)
+			err = a.moveTo(it, dst)
 		}
 		if err != nil {
 			serverError(w, err)
@@ -494,11 +474,17 @@ func (a *app) copy(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, it := range t.Items {
 		// Copy aside first, then place it in one rename.
-		tmp := uploadDir + "/copy-" + shortID()
-		err := a.copyTree(it, tmp)
+		tmp := a.uploads + "/copy-" + shortID()
+		src, err := a.follow(it) // copying a link copies what it points to
+		if err == nil {
+			err = a.copyTree(src, tmp)
+		}
+		if err == nil {
+			err = a.adopt(tmp, t.Dest)
+		}
 		if err == nil {
 			a.place.Lock()
-			err = a.root.Rename(tmp, a.freeName(path.Join(t.Dest, path.Base(it))))
+			err = a.moveTo(tmp, a.freeName(path.Join(t.Dest, path.Base(it))))
 			a.place.Unlock()
 		}
 		if err != nil {
@@ -540,6 +526,12 @@ func (a *app) walk(src string, fn func(p, rel string, info fs.FileInfo) error) e
 	return fs.WalkDir(a.root.FS(), src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
+		}
+		if p == a.sys { // its own trash, and the very file being written
+			return fs.SkipDir
+		}
+		if a.whole && kernelDirs[p] {
+			return fs.SkipDir
 		}
 		if !d.IsDir() && !d.Type().IsRegular() {
 			return nil

@@ -22,7 +22,11 @@ func (a *app) writeZip(out io.Writer, items []string) error {
 	z := zip.NewWriter(out)
 	z.RegisterCompressor(zip.Deflate, func(w io.Writer) (io.WriteCloser, error) { return flate.NewWriter(w, flate.BestSpeed) })
 	for _, it := range items {
-		err := a.walk(it, func(p, rel string, info fs.FileInfo) error {
+		src, err := a.follow(it)
+		if err != nil {
+			return err
+		}
+		err = a.walk(src, func(p, rel string, info fs.FileInfo) error {
 			h, err := zip.FileInfoHeader(info)
 			if err != nil {
 				return err
@@ -69,10 +73,10 @@ func zipName(items []string) string {
 }
 
 func (a *app) zipDownload(w http.ResponseWriter, r *http.Request) {
-	items, err := cleanAll(r.URL.Query()["path"])
+	items, err := a.cleanAll(r.URL.Query()["path"])
 	for _, it := range items {
 		if err == nil {
-			_, err = a.root.Stat(it)
+			_, err = a.follow(it)
 		}
 	}
 	if err != nil {
@@ -90,16 +94,16 @@ func (a *app) compress(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	items, err := cleanAll(in.Items)
+	items, err := a.cleanAll(in.Items)
 	var dest string
 	if err == nil {
-		dest, err = cleanPath(in.Dest)
+		dest, err = a.cleanTarget(in.Dest)
 	}
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	tmp := uploadDir + "/zip-" + shortID()
+	tmp := a.uploads + "/zip-" + shortID()
 	f, err := a.root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
 		serverError(w, err)
@@ -115,9 +119,12 @@ func (a *app) compress(w http.ResponseWriter, r *http.Request) {
 func (a *app) placeResult(w http.ResponseWriter, tmp, want string, err error) {
 	var target string
 	if err == nil {
+		err = a.adopt(tmp, path.Dir(want))
+	}
+	if err == nil {
 		a.place.Lock()
 		target = a.freeName(want)
-		err = a.root.Rename(tmp, target)
+		err = a.moveTo(tmp, target)
 		a.place.Unlock()
 	}
 	if err != nil {
@@ -137,12 +144,12 @@ func (a *app) extract(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	p, err := cleanItem(in.Path)
+	p, err := a.cleanTarget(in.Path)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	tmp := uploadDir + "/unzip-" + shortID()
+	tmp := a.uploads + "/unzip-" + shortID()
 	err = a.unzip(p, tmp)
 	want := strings.TrimSuffix(p, path.Ext(p))
 	if want == "" || strings.HasSuffix(want, "/") {
@@ -154,15 +161,11 @@ func (a *app) extract(w http.ResponseWriter, r *http.Request) {
 // unzip refuses the whole archive on an unsafe name, and stops when the real
 // output (not the size the archive claims) would eat the disk reserve.
 func (a *app) unzip(src, dst string) error {
-	f, err := a.root.Open(src)
+	f, st, err := a.openRegular(src)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return err
-	}
 	z, err := zip.NewReader(f, st.Size())
 	if err != nil {
 		return err
@@ -171,7 +174,7 @@ func (a *app) unzip(src, dst string) error {
 		return errArchive
 	}
 	budget := int64(20 << 30)
-	if free, total := diskSpace(a.rootDir); total > 0 {
+	if free, total := diskSpace(a.homeDir); total > 0 {
 		budget = min(budget, int64(free)-diskReserve)
 	}
 	if err := a.root.Mkdir(dst, 0o755); err != nil {

@@ -25,25 +25,31 @@ type trashItem struct {
 var idPattern = regexp.MustCompile(`^[0-9a-f-]{16,64}$`)
 
 func (a *app) toTrash(p string) (string, error) {
+	if err := a.movable(p); err != nil {
+		return "", err
+	}
 	info, err := a.root.Lstat(p)
 	if err != nil {
 		return "", err
 	}
 	e := a.entryFor(p, info)
 	it := trashItem{ID: fmt.Sprintf("%012x-%s", time.Now().UnixMilli(), shortID()), Path: p, Name: e.Name, Dir: e.Dir, Size: e.Size, Deleted: time.Now().UnixMilli()}
-	b, err := json.Marshal(it)
-	if err != nil {
+	if err := a.writeTrashMeta(it); err != nil {
 		return "", err
 	}
-	meta := trashDir + "/" + it.ID + ".json"
-	if err := a.root.WriteFile(meta, b, 0o600); err != nil {
-		return "", err
-	}
-	if err := a.root.Rename(p, trashDir+"/"+it.ID); err != nil {
-		_ = a.root.Remove(meta)
+	if err := a.moveTo(p, a.bin+"/"+it.ID); err != nil {
+		_ = a.root.Remove(a.bin + "/" + it.ID + ".json")
 		return "", err
 	}
 	return it.ID, nil
+}
+
+func (a *app) writeTrashMeta(it trashItem) error {
+	b, err := json.Marshal(it)
+	if err != nil {
+		return err
+	}
+	return a.root.WriteFile(a.bin+"/"+it.ID+".json", b, 0o600)
 }
 
 func (a *app) trash(w http.ResponseWriter, r *http.Request) {
@@ -51,7 +57,7 @@ func (a *app) trash(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	items, err := cleanAll(in.Items)
+	items, err := a.cleanAll(in.Items)
 	if err != nil {
 		serverError(w, err)
 		return
@@ -71,7 +77,7 @@ func (a *app) trash(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) trashItems() ([]trashItem, error) {
-	des, err := a.readDir(trashDir)
+	des, err := a.readDir(a.bin)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +86,7 @@ func (a *app) trashItems() ([]trashItem, error) {
 		if path.Ext(de.Name()) != ".json" {
 			continue
 		}
-		b, err := a.root.ReadFile(trashDir + "/" + de.Name())
+		b, err := a.root.ReadFile(a.bin + "/" + de.Name())
 		if err != nil {
 			continue
 		}
@@ -114,35 +120,35 @@ func (a *app) trashRestore(w http.ResponseWriter, r *http.Request) {
 			serverError(w, errBadPath)
 			return
 		}
-		b, err := a.root.ReadFile(trashDir + "/" + id + ".json")
+		b, err := a.root.ReadFile(a.bin + "/" + id + ".json")
 		var it trashItem
 		if err == nil {
 			err = json.Unmarshal(b, &it)
 		}
 		var dst string
 		if err == nil {
-			dst, err = cleanItem(it.Path)
+			dst, err = a.cleanItem(it.Path)
 		}
 		if err == nil {
-			err = a.root.MkdirAll(path.Dir(dst), 0o755)
+			err = a.makeDirs(path.Dir(dst))
 		}
 		if err == nil {
-			err = a.root.Rename(trashDir+"/"+id, a.freeName(dst))
+			err = a.moveTo(a.bin+"/"+id, a.freeName(dst))
 		}
 		if err != nil {
 			serverError(w, err)
 			return
 		}
-		_ = a.root.Remove(trashDir + "/" + id + ".json")
+		_ = a.root.Remove(a.bin + "/" + id + ".json")
 	}
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
 func (a *app) purge(id string) error {
-	if err := a.root.RemoveAll(trashDir + "/" + id); err != nil {
+	if err := a.root.RemoveAll(a.bin + "/" + id); err != nil {
 		return err
 	}
-	return a.root.RemoveAll(trashDir + "/" + id + ".json")
+	return a.root.RemoveAll(a.bin + "/" + id + ".json")
 }
 
 func (a *app) trashPurge(w http.ResponseWriter, r *http.Request) {
@@ -193,14 +199,14 @@ func (a *app) pruneTrash(now time.Time) {
 }
 
 func (a *app) pruneUploads(now time.Time) {
-	des, err := a.readDir(uploadDir)
+	des, err := a.readDir(a.uploads)
 	if err != nil {
 		return
 	}
 	for _, de := range des {
 		var info fs.FileInfo
 		if info, err = de.Info(); err == nil && now.Sub(info.ModTime()) > partLife {
-			_ = a.root.RemoveAll(uploadDir + "/" + de.Name())
+			_ = a.root.RemoveAll(a.uploads + "/" + de.Name())
 		}
 	}
 }

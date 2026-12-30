@@ -52,7 +52,7 @@ func (a *app) uploadStart(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &m) {
 		return
 	}
-	p, err := cleanItem(m.Path)
+	p, err := a.cleanItem(m.Path)
 	if err != nil || m.Size < 0 {
 		serverError(w, errBadPath)
 		return
@@ -76,12 +76,12 @@ func (a *app) uploadStart(w http.ResponseWriter, r *http.Request) {
 	}
 	id := uploadID(m)
 	defer a.lockUpload(id)()
-	part := uploadDir + "/" + id
+	part := a.uploads + "/" + id
 	var offset int64
 	if st, err := a.root.Stat(part); err == nil && st.Size() <= m.Size {
 		offset = st.Size()
 	}
-	if free, total := diskSpace(a.rootDir); total > 0 && m.Size-offset > int64(free)-diskReserve {
+	if free, total := diskSpace(a.homeDir); total > 0 && m.Size-offset > int64(free)-diskReserve {
 		fail(w, http.StatusInsufficientStorage, "disk_full", "The server does not have enough free space for this file.")
 		return
 	}
@@ -117,8 +117,8 @@ func (a *app) finishOrReport(w http.ResponseWriter, id string, m uploadMeta, off
 }
 
 func (a *app) finishUpload(id string, m uploadMeta) (string, bool, error) {
-	part := uploadDir + "/" + id
-	if err := a.root.MkdirAll(path.Dir(m.Path), 0o755); err != nil {
+	part := a.uploads + "/" + id
+	if err := a.makeDirs(path.Dir(m.Path)); err != nil {
 		return "", false, err
 	}
 	a.place.Lock()
@@ -132,7 +132,10 @@ func (a *app) finishUpload(id string, m uploadMeta) (string, bool, error) {
 			t := time.UnixMilli(m.MTime)
 			_ = a.root.Chtimes(part, t, t)
 		}
-		if err := a.root.Rename(part, target); err != nil {
+		if err := a.adopt(part, path.Dir(target)); err != nil {
+			return "", false, err
+		}
+		if err := a.moveTo(part, target); err != nil {
 			return "", false, err
 		}
 	}
@@ -141,8 +144,8 @@ func (a *app) finishUpload(id string, m uploadMeta) (string, bool, error) {
 }
 
 func (a *app) dropUpload(id string) {
-	_ = a.root.Remove(uploadDir + "/" + id)
-	_ = a.root.Remove(uploadDir + "/" + id + ".json")
+	_ = a.root.Remove(a.uploads + "/" + id)
+	_ = a.root.Remove(a.uploads + "/" + id + ".json")
 	a.upMu.Lock()
 	delete(a.upLock, id)
 	a.upMu.Unlock()
@@ -156,7 +159,7 @@ func (a *app) uploadChunk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer a.lockUpload(id)()
-	part := uploadDir + "/" + id
+	part := a.uploads + "/" + id
 	var m uploadMeta
 	b, err := a.root.ReadFile(part + ".json")
 	if err == nil {

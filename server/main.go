@@ -35,10 +35,11 @@ func main() {
 	data := fl.String("data", env("BARANDAZ_DATA", "/var/lib/barandaz"), "folder for accounts, sessions and share links")
 	switch cmd {
 	case "serve":
-		root := fl.String("root", env("BARANDAZ_ROOT", "/var/www/uploads"), "folder to manage")
+		root := fl.String("root", env("BARANDAZ_ROOT", "/var/www/uploads"), "folder to manage, / for the whole server")
+		home := fl.String("home", env("BARANDAZ_HOME", ""), "first default upload folder, also holds the trash (default: the managed folder)")
 		addr := fl.String("addr", env("BARANDAZ_ADDR", "127.0.0.1:8090"), "listen address")
 		_ = fl.Parse(args)
-		if err := serve(*root, *data, *addr); err != nil {
+		if err := serve(*root, *home, *data, *addr); err != nil {
 			log.Fatal(err)
 		}
 	case "setup":
@@ -55,12 +56,12 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: barandaz serve [-root DIR] [-data DIR] [-addr HOST:PORT]\n       barandaz setup [-data DIR] [-user NAME] [-totp]")
+	fmt.Fprintln(os.Stderr, "usage: barandaz serve [-root DIR] [-home DIR] [-data DIR] [-addr HOST:PORT]\n       barandaz setup [-data DIR] [-user NAME] [-totp]")
 	os.Exit(2)
 }
 
-func serve(root, data, addr string) error {
-	app, err := newApp(root, data)
+func serve(root, home, data, addr string) error {
+	app, err := newApp(root, home, data)
 	if err != nil {
 		return err
 	}

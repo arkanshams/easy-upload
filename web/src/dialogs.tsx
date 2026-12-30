@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Copy, FileUp, FolderUp } from "lucide-react";
+import { Copy, FileUp, FolderUp, Star } from "lucide-react";
 import { api, baseOf, folderLabel, join, shareURL, size, when, type Conflict, type Share } from "./api";
 import { Modal, Tree } from "./ui";
 import { fromInput, type Picked } from "./uploads";
@@ -61,10 +61,11 @@ export function FolderDialog({ title, action, start, exclude, onSubmit, onClose 
   );
 }
 
-export function UploadDialog({ start, onSubmit, onClose }: { start: string; onSubmit: (files: Picked[], dest: string) => void; onClose: () => void }) {
+export function UploadDialog({ start, here, onDefault, onSubmit, onClose }: { start: string; here: string; onDefault: (p: string) => Promise<unknown>; onSubmit: (files: Picked[], dest: string) => void; onClose: () => void }) {
   const [files, setFiles] = useState<Picked[]>([]);
   const [dest, setDest] = useState(start);
   const [folder, setFolder] = useState("");
+  const [error, setError] = useState("");
   const pickFiles = useRef<HTMLInputElement>(null), pickFolder = useRef<HTMLInputElement>(null);
   const sub = folder.split("/").map((s) => s.trim()).filter(Boolean).join("/");
   const bad = /\\|(^|\/)\.\.?(\/|$)/.test(sub) ? "Use plain folder names, separated by /." : "";
@@ -89,9 +90,14 @@ export function UploadDialog({ start, onSubmit, onClose }: { start: string; onSu
         </section>
         <section>
           <h3>To this folder</h3>
-          <div className="picker"><Tree current={dest} onPick={setDest} /></div>
+          <div className="places">
+            <button type="button" className={dest === start ? "on" : ""} onClick={() => setDest(start)}><Star size={14} />Default folder</button>
+            {here !== start && <button type="button" className={dest === here ? "on" : ""} onClick={() => setDest(here)}>Folder on screen</button>}
+            {dest !== start && <button type="button" className="text-btn" onClick={() => onDefault(dest).then(() => setError(""), (e) => setError(message(e)))}>Make this the default</button>}
+          </div>
+          <div className="picker"><Tree key={dest === start || dest === here ? dest : "picked"} current={dest} onPick={setDest} /></div>
           <label className="field"><span>Create a new folder here (optional)</span><input dir="auto" value={folder} spellCheck={false} placeholder="releases/v2" onChange={(e) => setFolder(e.target.value)} /></label>
-          <Problem text={bad} />
+          <Problem text={bad || error} />
         </section>
       </div>
       <footer><span className="grow target"><bdi>{folderLabel(target)}</bdi></span><button className="btn" onClick={onClose}>Cancel</button>

@@ -36,7 +36,7 @@ func setupTest(t *testing.T, totp string) *client {
 	if err := saveJSON(data, accountFile, account{Username: "dev", PasswordHash: testHash, TOTPSecret: totp, Epoch: "1"}); err != nil {
 		t.Fatal(err)
 	}
-	a, err := newApp(dir, data)
+	a, err := newApp(dir, "", data)
 	if err != nil {
 		t.Fatal(err)
 	}

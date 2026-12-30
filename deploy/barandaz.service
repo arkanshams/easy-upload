@@ -3,33 +3,26 @@ Description=Barandaz file manager
 After=network.target
 
 [Service]
-User=barandaz
-Group=barandaz
-ExecStart=/usr/local/bin/barandaz serve -root /var/www/uploads -data /var/lib/barandaz -addr 127.0.0.1:8090
+# Runs as root because it manages the files of every user on this server.
+ExecStart=/usr/local/bin/barandaz serve -root / -home /var/www/uploads -data /var/lib/barandaz -addr 127.0.0.1:8090
 Restart=on-failure
 RestartSec=3
 UMask=0022
+StateDirectory=barandaz
+StateDirectoryMode=0700
 
 # Shares a small server with other sites: collect garbage early, and never take more than this.
 Environment=GOMEMLIMIT=160MiB
 MemoryMax=384M
-StateDirectory=barandaz
-StateDirectoryMode=0700
 
-# The program can write only to these two folders, and nothing in the uploads can be run by it.
-ProtectSystem=strict
-ReadWritePaths=/var/www/uploads
-NoExecPaths=/var/www/uploads
-ProtectHome=yes
-PrivateTmp=yes
-PrivateDevices=yes
+# Root for files only: it may read, write and change owners, and nothing else root can do.
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_CHOWN CAP_FOWNER CAP_FSETID
 NoNewPrivileges=yes
-CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+PrivateDevices=yes
 ProtectKernelTunables=yes
-ProtectKernelModules=yes
 ProtectControlGroups=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
-RestrictSUIDSGID=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native

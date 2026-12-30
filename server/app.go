@@ -5,6 +5,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log"
@@ -20,12 +21,10 @@ import (
 //go:embed all:dist
 var distFS embed.FS
 
-// sysDir lives inside the managed folder so that trashing and finishing an
-// upload are plain renames on one filesystem. The API never exposes it.
+// sysDir holds the trash and unfinished uploads. It lives in the home folder so that most
+// moves are plain renames on one disk. The API never exposes it.
 const (
 	sysDir    = ".barandaz"
-	trashDir  = sysDir + "/trash"
-	uploadDir = sysDir + "/uploads"
 	trashLife = 30 * 24 * time.Hour
 	partLife  = 7 * 24 * time.Hour
 )
@@ -33,6 +32,11 @@ const (
 type app struct {
 	root    *os.Root
 	rootDir string
+	homeDir string
+	whole   bool // the managed folder is / (or a local test pretends it is); only ever adds limits
+	sys     string
+	bin     string // trash
+	uploads string
 	data    string
 	auth    *authStore
 
@@ -42,17 +46,38 @@ type app struct {
 
 	shareMu sync.Mutex
 	shares  map[string]share
+
+	setMu    sync.Mutex
+	settings settings
 }
 
-func newApp(rootDir, data string) (*app, error) {
+func newApp(rootDir, homeDir, data string) (*app, error) {
 	if err := os.MkdirAll(data, 0o700); err != nil {
 		return nil, err
 	}
+	if homeDir == "" {
+		homeDir = rootDir
+	}
+	var err error
+	for _, d := range []*string{&rootDir, &homeDir} { // links are compared by their real place
+		if *d, err = filepath.Abs(*d); err == nil {
+			*d, err = filepath.EvalSymlinks(*d)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	home, err := filepath.Rel(rootDir, homeDir)
+	if err != nil || !filepath.IsLocal(home) {
+		return nil, fmt.Errorf("%s is not inside %s", homeDir, rootDir)
+	}
+	home = filepath.ToSlash(home)
 	root, err := os.OpenRoot(rootDir)
 	if err != nil {
 		return nil, err
 	}
-	for _, d := range []string{trashDir, uploadDir} {
+	sys := path.Join(home, sysDir)
+	for _, d := range []string{sys + "/trash", sys + "/uploads"} {
 		if err := root.MkdirAll(d, 0o700); err != nil {
 			return nil, err
 		}
@@ -61,13 +86,17 @@ func newApp(rootDir, data string) (*app, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &app{root: root, rootDir: rootDir, data: data, auth: auth, upLock: map[string]*sync.Mutex{}, shares: map[string]share{}}
-	return a, loadJSON(data, shareFile, &a.shares)
+	a := &app{root: root, rootDir: rootDir, homeDir: homeDir, whole: rootDir == "/" || os.Getenv("BARANDAZ_AS_SERVER") != "", sys: sys, bin: sys + "/trash", uploads: sys + "/uploads", data: data, auth: auth, upLock: map[string]*sync.Mutex{}, shares: map[string]share{}}
+	if err := loadJSON(data, shareFile, &a.shares); err != nil {
+		return nil, err
+	}
+	return a, a.loadSettings(home)
 }
 
 func (a *app) handler() http.Handler {
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/me", a.me)
+	api.HandleFunc("PUT /api/start", a.saveStart)
 	api.HandleFunc("GET /api/list", a.list)
 	api.HandleFunc("GET /api/search", a.search)
 	api.HandleFunc("GET /api/raw", a.raw)
@@ -146,8 +175,8 @@ func serveUI(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) me(w http.ResponseWriter, r *http.Request) {
 	acc, _ := a.auth.valid(r)
-	free, total := diskSpace(a.rootDir)
-	writeJSON(w, map[string]any{"username": acc.Username, "free": free, "total": total})
+	free, total := diskSpace(a.homeDir)
+	writeJSON(w, map[string]any{"username": acc.Username, "free": free, "total": total, "whole": a.whole, "start": a.startFolder()})
 }
 
 func (a *app) janitor(ctx context.Context) {
@@ -188,6 +217,10 @@ func serverError(w http.ResponseWriter, err error) {
 		fail(w, 409, "exists", "Something with that name is already there.")
 	case errors.Is(err, fs.ErrPermission):
 		fail(w, 403, "permission", "The server is not allowed to change this. Check the folder's owner.")
+	case errors.Is(err, errProtected):
+		fail(w, 403, "protected", "The server needs this folder where it is, so it cannot be moved, renamed or deleted.")
+	case errors.Is(err, errSpecial):
+		fail(w, 422, "special", "This is, or contains, a system pipe, socket or device. It was left as it is.")
 	case errors.Is(err, errBadPath):
 		fail(w, 400, "bad_path", "That name or path cannot be used.")
 	default:
