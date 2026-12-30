@@ -123,7 +123,9 @@ func TestAuth(t *testing.T) {
 	}
 	now := uint64(time.Now().Unix() / 30)
 	good := map[string]string{"username": "dev", "password": testPass, "code": totpCode(secret, now)}
-	c.want(401, "POST", "/api/login", map[string]string{"username": "dev", "password": testPass})
+	if m := c.want(401, "POST", "/api/login", map[string]string{"username": "dev", "password": testPass}); m["code"] != "code_needed" || c.cookie != "" {
+		t.Fatal("a password alone must not sign in when a code is required", m)
+	}
 	c.want(401, "POST", "/api/login", map[string]string{"username": "dev", "password": "wrong", "code": good["code"]})
 	c.want(200, "POST", "/api/login", good)
 	c.want(200, "GET", "/api/me", nil)

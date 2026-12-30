@@ -22,10 +22,11 @@ if [[ ! -f /etc/systemd/system/barandaz.service ]] && ss -ltnH 'sport = :8090' |
 fi
 
 say "User and folders"
+mkdir -p /var/www
 id barandaz &>/dev/null || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin barandaz
-if [[ ! -d /srv/uploads ]]; then install -d -o barandaz -g barandaz -m 755 /srv/uploads; fi
-if ! runuser -u barandaz -- test -w /srv/uploads; then
-  echo "/srv/uploads exists, but the user \"barandaz\" cannot write to it. Its owner was left as it is."; exit 1
+if [[ ! -d /var/www/uploads ]]; then install -d -o barandaz -g barandaz -m 755 /var/www/uploads; fi
+if ! runuser -u barandaz -- test -w /var/www/uploads; then
+  echo "/var/www/uploads exists, but the user \"barandaz\" cannot write to it. Its owner was left as it is."; exit 1
 fi
 install -d -o barandaz -g barandaz -m 700 /var/lib/barandaz
 

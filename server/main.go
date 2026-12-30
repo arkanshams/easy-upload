@@ -35,7 +35,7 @@ func main() {
 	data := fl.String("data", env("BARANDAZ_DATA", "/var/lib/barandaz"), "folder for accounts, sessions and share links")
 	switch cmd {
 	case "serve":
-		root := fl.String("root", env("BARANDAZ_ROOT", "/srv/uploads"), "folder to manage")
+		root := fl.String("root", env("BARANDAZ_ROOT", "/var/www/uploads"), "folder to manage")
 		addr := fl.String("addr", env("BARANDAZ_ADDR", "127.0.0.1:8090"), "listen address")
 		_ = fl.Parse(args)
 		if err := serve(*root, *data, *addr); err != nil {
@@ -44,9 +44,9 @@ func main() {
 	case "setup":
 		user := fl.String("user", "", "username (asked for when empty)")
 		stdin := fl.Bool("password-stdin", false, "read the password from standard input")
-		noTOTP := fl.Bool("no-totp", false, "skip two-step sign-in (local testing only)")
+		totp := fl.Bool("totp", false, "also ask for a code from an authenticator app when signing in")
 		_ = fl.Parse(args)
-		if err := setup(*data, *user, *stdin, *noTOTP); err != nil {
+		if err := setup(*data, *user, *stdin, *totp); err != nil {
 			log.Fatal(err)
 		}
 	default:
@@ -55,7 +55,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: barandaz serve [-root DIR] [-data DIR] [-addr HOST:PORT]\n       barandaz setup [-data DIR] [-user NAME]")
+	fmt.Fprintln(os.Stderr, "usage: barandaz serve [-root DIR] [-data DIR] [-addr HOST:PORT]\n       barandaz setup [-data DIR] [-user NAME] [-totp]")
 	os.Exit(2)
 }
 
@@ -92,7 +92,7 @@ func serve(root, data, addr string) error {
 	return nil
 }
 
-func setup(data, user string, stdin, noTOTP bool) error {
+func setup(data, user string, stdin, totp bool) error {
 	in := bufio.NewReader(os.Stdin)
 	ask := func(label string) (string, error) {
 		fmt.Print(label)
@@ -136,7 +136,7 @@ func setup(data, user string, stdin, noTOTP bool) error {
 		return errors.New("the password needs at least 12 characters")
 	}
 	acc := account{Username: user, PasswordHash: hashPassword(pass), Epoch: randomToken()}
-	if !noTOTP {
+	if totp {
 		acc.TOTPSecret = newTOTPSecret()
 		uri := otpauthURI(user, acc.TOTPSecret)
 		if code, err := qr.Encode(uri, qr.L); err == nil {

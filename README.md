@@ -20,18 +20,18 @@
 **۳. نصب** (روی سرور):
 
 ```bash
-git clone --depth 1 https://github.com/arkanshams/easy-upload.git ~/barandaz
-cd ~/barandaz/release && sudo bash install.sh upload.example.com
+git clone --depth 1 https://github.com/arkanshams/easy-upload.git /var/www/easy-upload
+cd /var/www/easy-upload/release && sudo bash install.sh upload.example.com
 ```
 
 certbot باید نصب باشد (`sudo apt install certbot`).
 
-اسکریپت اول تست‌های برنامه را روی خود سرور اجرا می‌کند. بعد نام کاربری و رمز (حداقل ۱۲ کاراکتر) می‌پرسد، یک QR برای برنامه‌ی Authenticator نشان می‌دهد، گواهی HTTPS می‌گیرد و سایت را به nginx اضافه می‌کند. سایت‌های دیگر تغییر نمی‌کنند. اگر nginx کانفیگ جدید را قبول نکند، همان کانفیگ برداشته می‌شود.
+اسکریپت اول تست‌های برنامه را روی خود سرور اجرا می‌کند. بعد نام کاربری و رمز (حداقل ۱۲ کاراکتر) می‌پرسد، گواهی HTTPS می‌گیرد و سایت را به nginx اضافه می‌کند. سایت‌های دیگر تغییر نمی‌کنند. اگر nginx کانفیگ جدید را قبول نکند، همان کانفیگ برداشته می‌شود.
 
 برای به‌روزرسانی، مرحله‌ی ۲ را تکرار کن و روی سرور این را بزن. حساب و فایل‌ها می‌مانند.
 
 ```bash
-cd ~/barandaz && git pull && cd release && sudo bash install.sh upload.example.com
+cd /var/www/easy-upload && git pull && cd release && sudo bash install.sh upload.example.com
 ```
 
 ## نگه‌داری
@@ -39,8 +39,9 @@ cd ~/barandaz && git pull && cd release && sudo bash install.sh upload.example.c
 | کار | دستور روی سرور |
 |---|---|
 | وضعیت و لاگ | `systemctl status barandaz` و `journalctl -u barandaz -n 50` |
-| رمز یا گوشی را گم کردی، یا می‌خواهی همه‌جا خارج شوی | `sudo runuser -u barandaz -- barandaz setup -data /var/lib/barandaz` |
-| پشتیبان‌گیری | `/srv/uploads` و `/var/lib/barandaz` |
+| رمز را فراموش کردی، یا می‌خواهی همه‌جا خارج شوی | `sudo runuser -u barandaz -- barandaz setup -data /var/lib/barandaz` |
+| ورود دومرحله‌ای با Authenticator (اختیاری) | همان دستور بالا با `-totp` در آخر |
+| پشتیبان‌گیری | `/var/www/uploads` و `/var/lib/barandaz` |
 
 - آیتم‌های سطل زباله بعد از ۳۰ روز و آپلودهای نیمه‌کاره بعد از ۷ روز پاک می‌شوند.
 - فایل‌ها مال کاربر `barandaz` هستند. فایلی که مستقیم روی سرور در این فولدر می‌گذاری باید برای این کاربر قابل نوشتن باشد.

@@ -203,13 +203,17 @@ func (a *authStore) login(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if ok && acc.TOTPSecret != "" {
+		if strings.TrimSpace(in.Code) == "" {
+			fail(w, http.StatusUnauthorized, "code_needed", "Enter the 6-digit code from your authenticator app.")
+			return
+		}
 		var step uint64
 		if step, ok = checkTOTP(acc.TOTPSecret, in.Code, time.Now(), a.lastStep); ok {
 			a.lastStep = step
 		}
 	}
 	if !ok {
-		fail(w, http.StatusUnauthorized, "bad_login", "Those details do not match. Check the username, password and code.")
+		fail(w, http.StatusUnauthorized, "bad_login", "Those details do not match. Check the username and password.")
 		return
 	}
 	delete(a.fails, ip)

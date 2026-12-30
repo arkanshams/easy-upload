@@ -5,7 +5,7 @@ After=network.target
 [Service]
 User=barandaz
 Group=barandaz
-ExecStart=/usr/local/bin/barandaz serve -root /srv/uploads -data /var/lib/barandaz -addr 127.0.0.1:8090
+ExecStart=/usr/local/bin/barandaz serve -root /var/www/uploads -data /var/lib/barandaz -addr 127.0.0.1:8090
 Restart=on-failure
 RestartSec=3
 UMask=0022
@@ -18,8 +18,8 @@ StateDirectoryMode=0700
 
 # The program can write only to these two folders, and nothing in the uploads can be run by it.
 ProtectSystem=strict
-ReadWritePaths=/srv/uploads
-NoExecPaths=/srv/uploads
+ReadWritePaths=/var/www/uploads
+NoExecPaths=/var/www/uploads
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
