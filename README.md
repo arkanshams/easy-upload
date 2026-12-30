@@ -1,188 +1,166 @@
-<div dir="rtl">
+<p align="center"><img src="docs/images/banner-en.webp" width="100%" alt="Barandaz, all your server's files in one browser tab"></p>
 
-<p align="center"><img src="docs/images/banner.webp" width="100%" alt="بارانداز، همه‌ی فایل‌های سرورت در یک تب مرورگر"></p>
+<p align="center"><b>English</b> &nbsp;&nbsp;|&nbsp;&nbsp; <a href="README.fa.md"><b>فارسی</b></a></p>
 
-بارانداز (Barandaz) یک مدیر فایل خصوصی است که روی سرور خودت نصب می‌شود. از لپ‌تاپ یا گوشی فایل می‌فرستی، فولدرها را مرتب می‌کنی و کد و کانفیگ را همان‌جا ویرایش می‌کنی؛ بدون FTP و بدون SSH.
+Barandaz (بارانداز) is a private file manager that you install on your own server. Send files from a laptop or phone, keep folders tidy, and edit code and config files in place, without FTP and without SSH.
 
 <p align="center">
-<a href="#امکانات"><b>امکانات</b></a> &nbsp;&nbsp;&nbsp;
-<a href="#امنیت"><b>امنیت</b></a> &nbsp;&nbsp;&nbsp;
-<a href="#نصب"><b>نصب</b></a> &nbsp;&nbsp;&nbsp;
-<a href="#نگهداری"><b>نگهداری</b></a> &nbsp;&nbsp;&nbsp;
-<a href="#میانبرها"><b>میانبرها</b></a> &nbsp;&nbsp;&nbsp;
-<a href="#توسعه"><b>توسعه</b></a>
+<a href="#features"><b>Features</b></a> &nbsp;&nbsp;&nbsp;
+<a href="#security"><b>Security</b></a> &nbsp;&nbsp;&nbsp;
+<a href="#installation"><b>Installation</b></a> &nbsp;&nbsp;&nbsp;
+<a href="#maintenance"><b>Maintenance</b></a> &nbsp;&nbsp;&nbsp;
+<a href="#shortcuts"><b>Shortcuts</b></a> &nbsp;&nbsp;&nbsp;
+<a href="#development"><b>Development</b></a>
 </p>
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/app-light.webp">
-  <img src="docs/images/app-dark.webp" width="100%" alt="درخت فولدرها، فهرست فایل‌ها و ویرایشگر کد کنار هم">
+  <img src="docs/images/app-dark.webp" width="100%" alt="The folder tree, file list and code editor side by side">
 </picture>
 
-## امکانات
+## Features
 
-### <img src="docs/images/mark-upload.svg" width="28" alt=""> آپلودی که نصفه نمی‌ماند
+### <img src="docs/images/mark-upload.svg" width="28" alt=""> Uploads that don't stop halfway
 
-فایل یا یک فولدر کامل را روی صفحه رها کن، یا مقصد را خودت انتخاب کن و همان لحظه فولدر جدید بساز.
+Drop a file or a whole folder on the page, or choose the destination yourself and create a new folder on the spot.
 
-- اینترنت قطع شد؟ خودش چند بار دوباره تلاش می‌کند و **از همان‌جا که مانده ادامه می‌دهد**.
-- هر آپلود را جدا متوقف کن، ادامه بده یا لغو کن.
-- اگر فایلی با همان نام باشد، می‌پرسد: هر دو بمانند، جایگزین شود یا رد شود. فایل جایگزین‌شده به سطل زباله می‌رود.
-- فایل‌ها تکه‌تکه فرستاده می‌شوند، پس تنها سقف حجم، فضای خالی دیسک است.
-- فولدر پیش‌فرض آپلود <code dir="ltr">/var/www/uploads</code> است و هر وقت بخواهی عوضش می‌کنی.
+- Lost your connection? It retries several times by itself and **continues from where it stopped**.
+- Pause, resume or cancel each upload separately.
+- If a file with the same name exists, it asks: keep both, replace or skip. The replaced file goes to the trash.
+- Files are sent in pieces, so the only size limit is the free disk space.
+- The default upload folder is `/var/www/uploads`, and you can change it whenever you like.
 
-<p><img src="docs/images/upload.webp" width="100%" alt="چند آپلود هم‌زمان: یکی در حال ارسال، یکی متوقف، یکی با نام تکراری"></p>
+<p><img src="docs/images/upload.webp" width="100%" alt="Several uploads at once: one being sent, one paused, one with a name that is taken"></p>
 
-### <img src="docs/images/mark-manage.svg" width="28" alt=""> کل سرور، جلوی دستت
+### <img src="docs/images/mark-manage.svg" width="28" alt=""> The whole server within reach
 
-- **همه‌ی فولدرها** از <code dir="ltr">/</code> به بعد را ببین و بینشان جابه‌جا شو.
-- کپی، انتقال، تغییر نام و ساختن فایل و فولدر؛ با منو، با کشیدن و رها کردن، یا با کیبورد.
-- چند فایل را با هم zip کن، zip را همان‌جا باز کن، یا یک فولدر کامل را یک‌جا دانلود کن.
-- با <kbd>Ctrl K</kbd> در کل سرور جستجو کن. یک مسیر مثل <code dir="ltr">/etc/nginx</code> هم بنویسی، مستقیم می‌روی همان‌جا.
-- هر چیزی که حذف کنی **۳۰ روز در سطل زباله** می‌ماند و با یک کلیک برمی‌گردد.
+- See and move through **every folder** from `/` down.
+- Copy, move, rename and create files and folders, from the menu, by drag and drop, or with the keyboard.
+- Zip several files together, extract a zip in place, or download a whole folder at once.
+- Search the whole server with <kbd>Ctrl K</kbd>. Type a path such as `/etc/nginx` to go straight there.
+- Anything you delete stays **in the trash for 30 days** and comes back with one click.
 
-<p><img src="docs/images/search.webp" width="100%" alt="جستجو در فایل‌ها، فولدرها و دستورها از یک کادر"></p>
+<p><img src="docs/images/search.webp" width="100%" alt="Searching files, folders and commands from one box"></p>
 
-### <img src="docs/images/mark-edit.svg" width="28" alt=""> ویرایش و پیش‌نمایش
+### <img src="docs/images/mark-edit.svg" width="28" alt=""> Editing and preview
 
-- ویرایشگر کد با رنگ‌آمیزی، شماره‌ی خط و جستجو، برای فایل‌های متنی تا ۵ مگابایت.
-- پیش‌نمایش عکس، ویدیو، صدا، PDF و Markdown بدون دانلود.
-- اگر فایل بعد از باز کردن تو روی سرور عوض شده باشد، قبل از ذخیره خبر می‌دهد تا کار کسی پاک نشود.
-- اگر با تغییرات ذخیره‌نشده بخواهی بیرون بروی، می‌پرسد.
+- A code editor with syntax highlighting, line numbers and search, for text files up to 5 MB.
+- Preview images, video, audio, PDF and Markdown without downloading them.
+- If a file has changed on the server since you opened it, you are told before saving, so nobody's work is lost.
+- If you try to leave with unsaved changes, it asks first.
 
-### <img src="docs/images/mark-share.svg" width="28" alt=""> لینک اشتراک
+### <img src="docs/images/mark-share.svg" width="28" alt=""> Share links
 
-برای یک فایل یا فولدر لینک دانلود بساز و بفرست؛ گیرنده به حساب نیاز ندارد. لینک یک ساعت، یک روز، ۷ روز، ۳۰ روز یا تا وقتی خودت حذفش کنی کار می‌کند.
+Create a download link for a file or folder and send it; the recipient does not need an account. A link works for one hour, one day, 7 days, 30 days, or until you remove it.
 
-### <img src="docs/images/mark-phone.svg" width="28" alt=""> همه‌جا همان برنامه
+### <img src="docs/images/mark-phone.svg" width="28" alt=""> The same app everywhere
 
-آپلود، ویرایش و مدیریت فایل‌ها روی گوشی هم کار می‌کند. تم روشن و تیره هم دارد.
+Uploading, editing and managing files work on a phone too. There are light and dark themes as well.
 
-<p><img src="docs/images/phones.webp" width="100%" alt="فهرست فایل‌ها، ویرایشگر و منوی فایل روی گوشی"></p>
+<p><img src="docs/images/phones.webp" width="100%" alt="The file list, editor and file menu on a phone"></p>
 
-## امنیت
+## Security
 
-برنامه‌ای که به فایل‌های سرورت دسترسی دارد باید بتواند به این سؤال‌ها جواب بدهد:
+A program with access to your server's files should have an answer to these questions:
 
-| اگر… | بارانداز چه می‌کند |
+| If… | What Barandaz does |
 |---|---|
-| **کسی بخواهد رمز را حدس بزند** | بعد از ۶ تلاش ناموفق، آن IP تا ۱۵ دقیقه نمی‌تواند وارد شود. رمز باید حداقل ۱۲ کاراکتر باشد. |
-| **رمزت لو برود** | با ورود دومرحله‌ای، رمز به‌تنهایی کافی نیست و کد Authenticator هم لازم است. هر کد فقط یک بار کار می‌کند. |
-| **کسی دنبال رمز ذخیره‌شده بگردد** | خود رمز هیچ‌جا ذخیره نمی‌شود، فقط هش Argon2id آن. پوشه‌ی حساب را هم روی سرور فقط root می‌تواند بخواند. |
-| **کسی ترافیک را شنود کند** | سایت فقط با HTTPS (نسخه‌ی TLS 1.2 به بالا) کار می‌کند. خود برنامه از بیرون در دسترس نیست و فقط nginx به آن وصل می‌شود. |
-| **سایت دیگری بخواهد از طرف تو کاری بکند** | درخواست‌های تغییر از هر سایت دیگری رد می‌شوند، حتی از زیردامنه‌های خودت. |
-| **فایل آپلودشده کد مخرب داشته باشد** | فایل‌های HTML و SVG داخل برنامه اجازه‌ی اجرای اسکریپت ندارند. |
-| **یک zip خراب یا مخرب باز کنی** | نام‌های خطرناک رد می‌شوند، لینک‌های داخلش نادیده گرفته می‌شوند و نمی‌تواند دیسک را پر کند. |
-| **اشتباهی چیزی را حذف کنی** | به سطل زباله می‌رود. فولدرهای اصلی مثل <code dir="ltr">/etc</code> و <code dir="ltr">/var</code> اصلاً حذف یا جابه‌جا نمی‌شوند و برای بقیه‌ی فایل‌های سیستمی تأیید می‌گیرد. |
-| **یک فایل سایتت را ویرایش کنی** | مالک و سطح دسترسی فایل همان می‌ماند. فایل جدید هم مالکِ فولدر خودش را می‌گیرد تا سایت از کار نیفتد. |
-| **برنامه زیاد منابع بخواهد** | حافظه‌اش از ۳۸۴ مگابایت بیشتر نمی‌شود. آپلود و باز کردن zip هم همیشه ۵۱۲ مگابایت از دیسک را خالی می‌گذارند. |
+| **someone tries to guess the password** | After 6 failed attempts, that IP cannot sign in for 15 minutes. The password must have at least 12 characters. |
+| **your password leaks** | With two-factor sign-in, the password alone is not enough and an Authenticator code is needed too. Each code works only once. |
+| **someone looks for the stored password** | The password itself is not stored anywhere, only its Argon2id hash. Only root can read the account folder on the server. |
+| **someone listens to the traffic** | The site works only over HTTPS (TLS 1.2 and up). The program itself cannot be reached from outside; only nginx connects to it. |
+| **another site tries to act on your behalf** | Requests that change anything are refused from every other site, even your own subdomains. |
+| **an uploaded file contains malicious code** | HTML and SVG files are not allowed to run scripts inside the app. |
+| **you open a broken or malicious zip** | Dangerous names are refused, links inside it are ignored, and it cannot fill the disk. |
+| **you delete something by mistake** | It goes to the trash. Main folders such as `/etc` and `/var` cannot be deleted or moved at all, and other system files need confirmation. |
+| **you edit one of your site's files** | The file keeps its owner and permissions. A new file takes the owner of its folder, so the site keeps working. |
+| **the program wants too many resources** | Its memory use never goes above 384 MB. Uploading and extracting always leave 512 MB of the disk free. |
 
-<p><img src="docs/images/guard.webp" width="100%" alt="تأیید گرفتن قبل از حذف یک فایل سیستمی"></p>
+<p><img src="docs/images/guard.webp" width="100%" alt="Asking for confirmation before deleting a system file"></p>
 
-**اطلاعاتت از سرور خودت بیرون نمی‌رود.** برنامه آمارگیر و تبلیغ ندارد و حتی فونت‌ها را از سرور خودت می‌خواند. همه‌ی کدش هم همین‌جا باز است.
+**Your data does not leave your server.** The app has no analytics and no ads, and even its fonts are loaded from your own server. All of its code is open, right here.
 
-### چیزهایی که باید بدانی
+### What you should know
 
 <table><tr><td>
 
-⚠️ **هر کسی بتواند وارد برنامه شود، عملاً کل سرور را دارد**، چون برنامه برای مدیریت فایل‌های همه‌ی کاربران با root اجرا می‌شود. یک رمز قوی و یکتا بگذار و ورود دومرحله‌ای را روشن کن.
+⚠️ **Anyone who can sign in effectively has the whole server**, because the program runs as root to manage every user's files. Use a strong, unique password and turn on two-factor sign-in.
 
 </td></tr></table>
 
-- **ورود دومرحله‌ای** به‌طور پیش‌فرض خاموش است. روشن کردنش یک دستور است: [نگهداری](#نگهداری).
-- **اگر کل سرور را لازم نداری**، دسترسی برنامه را به یک فولدر محدود کن: [محدود کردن به یک فولدر](#محدود-کردن-به-یک-فولدر).
-- **لینک اشتراک** را هر کسی داشته باشد می‌تواند فایل را دانلود کند. برای فایل‌های مهم زمان کوتاه بگذار.
-- **سطل زباله جای پشتیبان را نمی‌گیرد.** وقتی فایلی را در ویرایشگر ذخیره کنی، متن قبلی‌اش نگه داشته نمی‌شود.
-- این پروژه هنوز بررسی امنیتی مستقل نشده است. اگر مشکلی پیدا کردی، قبل از عمومی کردنش به صاحب مخزن خبر بده.
+- **Two-factor sign-in** is off by default. Turning it on takes one command: [Maintenance](#maintenance).
+- **If you don't need the whole server**, limit the program to one folder: [Limiting to one folder](#limiting-to-one-folder).
+- **A share link** lets anyone who has it download the file. Choose a short time for important files.
+- **The trash is not a backup.** When you save a file in the editor, its previous text is not kept.
+- This project has not had an independent security review yet. If you find a problem, tell the repository owner before making it public.
 
-## نصب
+## Installation
 
-**چه لازم داری:** یک سرور Ubuntu با nginx و certbot (روی ۲۴.۰۴ امتحان شده) و یک زیردامنه. به Go، Node یا دیتابیس نیازی نیست.
+**What you need:** an Ubuntu server with nginx and certbot (tried on 24.04), and a subdomain. Go, Node or a database are not needed.
 
-**۱. زیردامنه را به سرور وصل کن.** یک رکورد <code dir="ltr">A</code> با نام <code dir="ltr">upload</code> و مقدار IP سرور بساز. اگر دامنه پشت Cloudflare است، موقع نصب آن را روی «DNS only» بگذار.
+**1. Point the subdomain to the server.** Create an `A` record named `upload` with the server's IP as its value. If the domain is behind Cloudflare, set the record to "DNS only" during installation.
 
-**۲. روی سرور این‌ها را بزن** و به‌جای <code dir="ltr">upload.example.com</code> آدرس خودت را بنویس:
-
-<div dir="ltr">
+**2. Run these on the server**, with your own address in place of `upload.example.com`:
 
 ```bash
 sudo git clone --depth 1 https://github.com/arkanshams/easy-upload.git /var/www/easy-upload
 cd /var/www/easy-upload/release && sudo bash install.sh upload.example.com
 ```
 
-</div>
-
-**۳. نام کاربری و رمز بساز.** نصاب همین‌جا آن‌ها را می‌پرسد. وقتی <code dir="ltr">== Done</code> را دیدی، سایت آماده است.
+**3. Choose a username and password.** The installer asks for them right there. When you see `== Done`, the site is ready.
 
 <details>
-<summary><b>نصاب دقیقاً چه کار می‌کند؟</b></summary>
+<summary><b>What exactly does the installer do?</b></summary>
 
-1. تست‌های برنامه را روی خود سرور و در یک پوشه‌ی موقت اجرا می‌کند. اگر یکی رد شود، نصب همان‌جا متوقف می‌شود.
-2. برنامه را به‌عنوان یک سرویس systemd نصب می‌کند که بعد از روشن شدن سرور خودش بالا می‌آید.
-3. گواهی HTTPS می‌گیرد و یک سایت جدا به nginx اضافه می‌کند. کانفیگ سایت‌های دیگرت را تغییر نمی‌دهد.
-4. اگر nginx کانفیگ جدید را قبول نکند، آن را برمی‌دارد.
-5. موقع به‌روزرسانی، اگر نسخه‌ی جدید بالا نیاید، نسخه‌ی قبلی را برمی‌گرداند.
+1. Runs the program's tests on the server itself, in a temporary folder. If one fails, the installation stops there.
+2. Installs the program as a systemd service that starts by itself when the server boots.
+3. Gets an HTTPS certificate and adds a separate site to nginx. It does not change the config of your other sites.
+4. If nginx does not accept the new config, removes it.
+5. During an update, if the new version does not start, brings the previous version back.
 
-برای دیدن وضعیت سرور قبل از نصب، بدون هیچ تغییری، <code dir="ltr">bash check.sh upload.example.com</code> را در همان پوشه‌ی <code dir="ltr">release</code> بزن.
+To look at the server before installing, without changing anything, run `bash check.sh upload.example.com` in the same `release` folder.
 
 </details>
 
-### به‌روزرسانی
+### Updating
 
-حساب، فایل‌ها، لینک‌ها و سطل زباله می‌مانند.
-
-<div dir="ltr">
+Your account, files, links and trash are kept.
 
 ```bash
 cd /var/www/easy-upload && sudo git pull && cd release && sudo bash install.sh upload.example.com
 ```
 
-</div>
+## Maintenance
 
-## نگهداری
-
-**روشن کردن ورود دومرحله‌ای.** نام کاربری و رمز را دوباره می‌پرسد و یک QR برای Authenticator نشان می‌دهد:
-
-<div dir="ltr">
+**Turning on two-factor sign-in.** It asks for the username and password again and shows a QR code for Authenticator:
 
 ```bash
 sudo barandaz setup -data /var/lib/barandaz -totp
 ```
 
-</div>
-
-**عوض کردن رمز، یا وقتی فراموشش کردی.** این کار تو را از همه‌ی دستگاه‌ها هم خارج می‌کند. اگر ورود دومرحله‌ای داری، <code dir="ltr">-totp</code> را هم آخرش بگذار، وگرنه خاموش می‌شود:
-
-<div dir="ltr">
+**Changing the password, or when you have forgotten it.** This also signs you out on every device. If you use two-factor sign-in, add `-totp` at the end, otherwise it is turned off:
 
 ```bash
 sudo barandaz setup -data /var/lib/barandaz
 ```
 
-</div>
-
-**وضعیت و لاگ:**
-
-<div dir="ltr">
+**Status and logs:**
 
 ```bash
 systemctl status barandaz
 sudo journalctl -u barandaz -n 50
 ```
 
-</div>
+**Backups:** copy `/var/lib/barandaz` (account, links and settings) and the folders that matter to you. The two-factor key is in that folder too, so keep the copy somewhere safe.
 
-**پشتیبان‌گیری:** از <code dir="ltr">/var/lib/barandaz</code> (حساب، لینک‌ها و تنظیمات) و فولدرهایی که برایت مهم‌اند نسخه بگیر. کلید ورود دومرحله‌ای هم در همین پوشه است، پس نسخه‌اش را جای امن نگه دار.
+**Automatic cleanup:** the trash is cleared after 30 days and unfinished uploads after 7 days.
 
-**پاک‌سازی خودکار:** سطل زباله بعد از ۳۰ روز و آپلودهای نیمه‌کاره بعد از ۷ روز پاک می‌شوند.
-
-### محدود کردن به یک فولدر
+### Limiting to one folder
 
 <details>
-<summary>مثلاً فقط <code dir="ltr">/var/www</code> به‌جای کل سرور</summary>
+<summary>For example, only <code>/var/www</code> instead of the whole server</summary>
 
-دستور <code dir="ltr">sudo systemctl edit barandaz</code> را بزن و این را در آن بنویس. مقدار <code dir="ltr">-home</code> باید داخل <code dir="ltr">-root</code> باشد:
-
-<div dir="ltr">
+Run `sudo systemctl edit barandaz` and write this in it. The `-home` folder must be inside `-root`:
 
 ```ini
 [Service]
@@ -190,54 +168,46 @@ ExecStart=
 ExecStart=/usr/local/bin/barandaz serve -root /var/www -home /var/www/uploads -data /var/lib/barandaz -addr 127.0.0.1:8090
 ```
 
-</div>
-
-بعد <code dir="ltr">sudo systemctl restart barandaz</code> را بزن. این تنظیم با به‌روزرسانی از بین نمی‌رود. لینک‌های اشتراکی که بیرون از فولدر جدید باشند حذف می‌شوند.
+Then run `sudo systemctl restart barandaz`. This setting survives updates. Share links outside the new folder are removed.
 
 </details>
 
-## میانبرها
+## Shortcuts
 
-| کلید | کار |
+| Key | Action |
 |---|---|
-| <kbd>Ctrl K</kbd> یا <kbd>/</kbd> | جستجو، دستورها و رفتن به یک مسیر |
-| <kbd>U</kbd> | آپلود |
-| <kbd>N</kbd> | فولدر جدید |
-| <kbd>Enter</kbd> | باز کردن |
-| <kbd>Backspace</kbd> | فولدر بالاتر |
-| <kbd>F2</kbd> | تغییر نام |
-| <kbd>Del</kbd> | انتقال به سطل زباله |
-| <kbd>Ctrl A</kbd> | انتخاب همه |
-| <kbd>Ctrl C</kbd> &nbsp; <kbd>Ctrl X</kbd> &nbsp; <kbd>Ctrl V</kbd> | کپی، برش و چسباندن |
-| <kbd>Ctrl S</kbd> | ذخیره در ویرایشگر |
+| <kbd>Ctrl K</kbd> or <kbd>/</kbd> | Search, commands and going to a path |
+| <kbd>U</kbd> | Upload |
+| <kbd>N</kbd> | New folder |
+| <kbd>Enter</kbd> | Open |
+| <kbd>Backspace</kbd> | Parent folder |
+| <kbd>F2</kbd> | Rename |
+| <kbd>Del</kbd> | Move to trash |
+| <kbd>Ctrl A</kbd> | Select all |
+| <kbd>Ctrl C</kbd> &nbsp; <kbd>Ctrl X</kbd> &nbsp; <kbd>Ctrl V</kbd> | Copy, cut and paste |
+| <kbd>Ctrl S</kbd> | Save in the editor |
 
-## توسعه
+## Development
 
-بک‌اند با Go و کتابخانه‌ی استاندارد نوشته شده و رابط کاربری با React و TypeScript. خروجی یک فایل اجرایی است که همه‌چیز داخلش است.
+The backend is written in Go with the standard library, and the interface in React and TypeScript. The result is a single executable with everything inside it.
 
-| پوشه | چه چیزی در آن است |
+| Folder | What is in it |
 |---|---|
-| <code dir="ltr">server/</code> | برنامه‌ی Go و تست‌هایش |
-| <code dir="ltr">web/</code> | رابط کاربری |
-| <code dir="ltr">deploy/</code> | سرویس systemd، کانفیگ nginx و نصاب |
-| <code dir="ltr">release/</code> | خروجی آماده؛ سرور همین را نصب می‌کند |
+| `server/` | The Go program and its tests |
+| `web/` | The interface |
+| `deploy/` | The systemd service, nginx config and installer |
+| `release/` | The ready-made output; this is what the server installs |
 
 <details>
-<summary><b>ساختن و اجرای آزمایشی روی ویندوز</b></summary>
+<summary><b>Building and trying it on Windows</b></summary>
 
-به Node.js 22 و Go 1.27 نیاز دارد. این دستور تست‌ها را اجرا می‌کند و <code dir="ltr">release/</code> را می‌سازد:
-
-<div dir="ltr">
+You need Node.js 22 and Go 1.27. This command runs the tests and builds `release/`:
 
 ```powershell
 .\build.ps1
 ```
 
-</div>
-
-برای اجرای آزمایشی، اول یک حساب بساز و بعد <code dir="ltr">http://localhost:8090</code> را باز کن:
-
-<div dir="ltr">
+To try it, first create an account, then open `http://localhost:8090`:
 
 ```powershell
 mkdir dev\files -Force
@@ -246,12 +216,8 @@ cd server; go build -o ..\dev\barandaz.exe .; cd ..
 .\dev\barandaz.exe serve -root dev\files -data dev\data
 ```
 
-</div>
-
 </details>
 
-## مجوز
+## License
 
 [MIT](LICENSE)
-
-</div>
