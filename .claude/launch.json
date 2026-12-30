@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "barandaz", "runtimeExecutable": "dev/barandaz.exe", "runtimeArgs": ["serve", "-root", "dev/files", "-data", "dev/data", "-addr", "127.0.0.1:8090"], "port": 8090 }
+  ]
+}

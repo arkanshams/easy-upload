@@ -1,0 +1,35 @@
+[Unit]
+Description=Barandaz file manager
+After=network.target
+
+[Service]
+User=barandaz
+Group=barandaz
+ExecStart=/usr/local/bin/barandaz serve -root /srv/uploads -data /var/lib/barandaz -addr 127.0.0.1:8090
+Restart=on-failure
+RestartSec=3
+UMask=0022
+StateDirectory=barandaz
+StateDirectoryMode=0700
+
+# The program can write only to these two folders, and nothing in the uploads can be run by it.
+ProtectSystem=strict
+ReadWritePaths=/srv/uploads
+NoExecPaths=/srv/uploads
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target
