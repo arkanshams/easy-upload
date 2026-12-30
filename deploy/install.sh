@@ -32,7 +32,7 @@ install -d -o barandaz -g barandaz -m 700 /var/lib/barandaz
 say "Checking the program on this server"
 TESTDIR="$(mktemp -d)"; trap 'rm -rf "$TESTDIR"' EXIT
 install -m 755 "selftest-linux-$ARCH" "$TESTDIR/selftest"; chown barandaz: "$TESTDIR"
-(cd "$TESTDIR" && runuser -u barandaz -- env TMPDIR="$TESTDIR" ./selftest)
+(cd "$TESTDIR" && runuser -u barandaz -- env TMPDIR="$TESTDIR" GOMEMLIMIT=120MiB ./selftest -test.parallel=1)
 
 say "Program"
 install -m 755 "barandaz-linux-$ARCH" /usr/local/bin/barandaz.new

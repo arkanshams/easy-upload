@@ -9,6 +9,10 @@ ExecStart=/usr/local/bin/barandaz serve -root /srv/uploads -data /var/lib/barand
 Restart=on-failure
 RestartSec=3
 UMask=0022
+
+# Shares a small server with other sites: collect garbage early, and never take more than this.
+Environment=GOMEMLIMIT=160MiB
+MemoryMax=384M
 StateDirectory=barandaz
 StateDirectoryMode=0700
 
